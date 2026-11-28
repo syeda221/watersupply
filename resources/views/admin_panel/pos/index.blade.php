@@ -1593,8 +1593,6 @@
                 if (factor > 0) {
                     if (item.sizeMode === 'by_kg') {
                         totalPieces = item.qty * (factor / 1000);
-                    } else if (item.sizeMode === 'by_meter') {
-                        totalPieces = item.qty * factor;
                     }
                 } else if (['by_cartons', 'by_bandal'].includes(item.sizeMode)) {
                     let ppb = parseFloat(item.piecesPerBox) || 1;
@@ -1612,6 +1610,9 @@
                 let isRet = item.is_return === true;
                 let itemBg = isRet ? 'background: #fff5f5; border: 1px solid #feb2b2;' : '';
                 let badge = isRet ? '<span class="badge bg-danger me-1">RETURN</span>' : '';
+                let itemGross = item.qty * item.price;
+                let itemDisc = parseFloat(item.discount) || 0;
+                let itemNet = Math.max(0, itemGross - itemDisc);
                 
                 let html = `
                     <div class="cart-item" data-index="${index}" style="${itemBg}">
@@ -1651,6 +1652,8 @@
                             <input type="hidden" name="product_id[]" value="${item.product_id}">
                             <input type="hidden" name="qty[]" value="${item.qty}">
                             <input type="hidden" name="total_pieces[]" value="${totalPieces}">
+                            <input type="hidden" name="gross_amount[]" value="${itemGross.toFixed(2)}">
+                            <input type="hidden" name="total[]" value="${itemNet.toFixed(2)}">
                             <input type="hidden" name="color[]" value="${item.variantData}">
                             <input type="hidden" name="is_manual[]" value="${item.is_manual ? 1 : 0}">
                             <input type="hidden" name="manual_vendor_id[]" value="${item.vendor_id || ''}">
@@ -1765,6 +1768,9 @@
         });
 
         // Live Discount and Cash calculation
+        $(document).on('input', '.receipt-amount', function() {
+            $(this).data('user-edited', true);
+        });
         $(document).on('input', '#summaryDiscount, .receipt-amount', function() {
             updateBillSummary();
         });
@@ -1868,6 +1874,13 @@
                 $('#summaryPayable').text('Rs ' + payable.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}));
             }
             
+            // Auto-fill received cash for walk-in if only 1 payment row and user hasn't explicitly customized it
+            let $firstReceipt = $('.receipt-amount:not(:disabled)').first();
+            let isUserEdited = $firstReceipt.data('user-edited') === true;
+            if (!isUserEdited && $('.payment-row').length === 1 && payable > 0) {
+                $firstReceipt.val(payable.toFixed(2));
+            }
+
             // Calculate Total Received from all payment rows
             let totalReceived = 0;
             $('.receipt-amount:not(:disabled)').each(function() {
@@ -1915,8 +1928,14 @@
             let received = parseFloat($('#backendCash').val()) || 0;
             
             if (isWalkin && received < truePayable) {
-                Swal.fire('Incomplete Payment', 'Walk-in customer must pay the full bill amount.', 'warning');
-                return;
+                if (received === 0 && truePayable > 0) {
+                    $('.receipt-amount:not(:disabled)').first().val(truePayable.toFixed(2));
+                    updateBillSummary();
+                    received = truePayable;
+                } else {
+                    Swal.fire('Incomplete Payment', 'Walk-in customer must pay the full bill amount.', 'warning');
+                    return;
+                }
             }
 
             if (!isWalkin && $('#customerSelect').val() === null) {

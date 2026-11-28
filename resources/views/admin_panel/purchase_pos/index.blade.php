@@ -1692,8 +1692,6 @@
                 if (factor > 0) {
                     if (item.sizeMode === 'by_kg') {
                         totalPieces = item.qty * (factor / 1000);
-                    } else if (item.sizeMode === 'by_meter') {
-                        totalPieces = item.qty * factor;
                     }
                 }
                 

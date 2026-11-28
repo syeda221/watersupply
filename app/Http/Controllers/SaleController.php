@@ -1459,7 +1459,25 @@ class SaleController extends Controller
             $sale->total_net = max(0, $net);
             $sale->total_items = $total_items;
 
-            $sale->cash = $request->cash ?? 0;
+            $receiptAmounts = $request->input('receipt_amount', []);
+            $totalReceiptAmount = 0;
+            if (is_array($receiptAmounts)) {
+                foreach ($receiptAmounts as $ra) {
+                    $totalReceiptAmount += (float) $ra;
+                }
+            }
+
+            $cashReceived = (float) ($request->cash ?? 0);
+            if ($cashReceived <= 0 && $totalReceiptAmount > 0) {
+                $cashReceived = $totalReceiptAmount;
+            }
+
+            // Fallback for Walk-in: if cash was left blank, default to full payment (total_net)
+            if ($isWalkin && $cashReceived <= 0) {
+                $cashReceived = (float) $sale->total_net;
+            }
+
+            $sale->cash = $cashReceived;
             $sale->change = ($sale->cash - $sale->total_net);
             $sale->change_account_id = $request->input('change_account_id') ?: null;
 
@@ -1760,11 +1778,20 @@ class SaleController extends Controller
                     }
 
                     // --- AUTO RECEIPT (ENTRY 2: THE PAYMENT) ---
+                    $receiptAccounts = $request->input('receipt_account_id', []);
+                    $receiptAmounts = $request->input('receipt_amount', []);
+
+                    if ($isWalkin && empty(array_filter($receiptAmounts))) {
+                        $cashAccountId = !empty($receiptAccounts[0]) ? $receiptAccounts[0] : $balanceService->getCashAccountId();
+                        $receiptAccounts = [$cashAccountId];
+                        $receiptAmounts = [$sale->total_net];
+                    }
+
                     $transactionService = app(\App\Services\TransactionService::class);
                     $transactionService->createReceiptFromSale(
                         $sale,
-                        $request->input('receipt_account_id', []),
-                        $request->input('receipt_amount', []),
+                        $receiptAccounts,
+                        $receiptAmounts,
                         $sale->change_account_id
                     );
 
