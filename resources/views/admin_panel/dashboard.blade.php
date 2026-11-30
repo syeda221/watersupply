@@ -339,6 +339,34 @@
         line-height: 1.1;
         text-shadow: 0 0 20px rgba(56, 189, 248, 0.3);
     }
+    .conclusion-summary {
+        margin-top: 1rem;
+        padding-top: 0.85rem;
+        border-top: 1px solid rgba(255, 255, 255, 0.12);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem 1.25rem;
+        font-size: 0.82rem;
+        color: #cbd5e1;
+        position: relative;
+        z-index: 1;
+    }
+    .conclusion-summary-badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+    .conclusion-badge {
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 999px;
+        padding: 0.25rem 0.65rem;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #e2e8f0;
+    }
 
     /* Gradient Card Variations (Matching Screenshot Style) */
     .kpi-gradient-card {
@@ -798,8 +826,18 @@
          2.5 BUSINESS CONCLUSION (EXECUTIVE HERO WIDGET)
     ============================================= --}}
     @php
-        $calcLiquidBalance = ($totalReceivables ?? 0) + ($totalCashAndBankBalance ?? 0) - ($totalPayables ?? 0);
-        $calcTotalBusinessValue = $calcLiquidBalance + ($totalStockValue ?? 0);
+        $dispReceivables = round($totalReceivables ?? 0);
+        $dispCashBank = round($totalCashAndBankBalance ?? 0);
+        $dispPayables = round($totalPayables ?? 0);
+        $dispStockValue = round($totalStockValue ?? 0);
+
+        $calcLiquidBalance = $dispReceivables + $dispCashBank - $dispPayables;
+        $calcTotalBusinessValue = $calcLiquidBalance + $dispStockValue;
+
+        $totalLiquidAssets = $dispReceivables + $dispCashBank;
+        $cashCoverage = $dispPayables > 0 ? ($dispCashBank >= $dispPayables ? 'Cash covers all Vendor Dues' : 'Cash covers ' . round(($dispCashBank / $dispPayables) * 100) . '% of Vendor Dues') : 'No Vendor Dues';
+        $liquidShare = $calcTotalBusinessValue > 0 ? round(($calcLiquidBalance / $calcTotalBusinessValue) * 100) : 0;
+        $stockShare = $calcTotalBusinessValue > 0 ? (100 - $liquidShare) : 0;
     @endphp
     <div class="db-conclusion-card">
         <div class="db-conclusion-grid">
@@ -810,10 +848,10 @@
                 </div>
                 <div class="conclusion-formula">
                     <div class="formula-row">
-                        (Customer Dues <strong style="color: #ffffff;">Rs. {{ number_format($totalReceivables ?? 0, 0) }}</strong> + Cash & Bank <strong style="color: #ffffff;">Rs. {{ number_format($totalCashAndBankBalance ?? 0, 0) }}</strong>)
+                        (Customer Dues <strong style="color: #ffffff;">Rs. {{ number_format($dispReceivables, 0) }}</strong> + Cash & Bank <strong style="color: #ffffff;">Rs. {{ number_format($dispCashBank, 0) }}</strong>)
                     </div>
                     <div class="formula-row">
-                        - Vendor Dues <strong style="color: #fb7185;">Rs. {{ number_format($totalPayables ?? 0, 0) }}</strong>
+                        - Vendor Dues <strong style="color: #fb7185;">Rs. {{ number_format($dispPayables, 0) }}</strong>
                     </div>
                     <div class="formula-result">
                         <span>= Net Liquid Balance:</span>
@@ -828,11 +866,24 @@
                 <div class="conclusion-biz-tag">TOTAL BUSINESS VALUE</div>
                 <div class="conclusion-biz-breakdown">
                     Net Liquid Balance <strong>Rs. {{ number_format($calcLiquidBalance, 0) }}</strong><br>
-                    + Stock Value <strong>Rs. {{ number_format($totalStockValue ?? 0, 0) }}</strong>
+                    + Stock Value <strong>Rs. {{ number_format($dispStockValue, 0) }}</strong>
                 </div>
                 <div class="conclusion-total-val">
                     Rs. {{ number_format($calcTotalBusinessValue, 0) }}
                 </div>
+            </div>
+        </div>
+        <div class="conclusion-summary">
+            <div>
+                <strong style="color: #ffffff;">Summary:</strong>
+                Liquid Assets (<strong style="color: #e2e8f0;">Rs. {{ number_format($totalLiquidAssets, 0) }}</strong>)
+                {{ $calcLiquidBalance >= 0 ? 'exceed' : 'trail' }} Vendor Dues by
+                <strong style="color: {{ $calcLiquidBalance >= 0 ? '#34d399' : '#fb7185' }};">Rs. {{ number_format(abs($calcLiquidBalance), 0) }}</strong>
+                &bull; {{ $cashCoverage }}.
+            </div>
+            <div class="conclusion-summary-badges">
+                <span class="conclusion-badge">Liquid Share: {{ $liquidShare }}%</span>
+                <span class="conclusion-badge">Stock Share: {{ $stockShare }}%</span>
             </div>
         </div>
     </div>
