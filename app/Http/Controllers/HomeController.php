@@ -357,16 +357,19 @@ class HomeController extends Controller
             $profitThisMonth = $totalRevenueThisMonth - $totalCostThisMonth;
 
             // Accurate Accounting Receivables & Payables in Single SQL Queries (Instant Execution)
+            // Accurate Accounting Receivables & Payables (Joined with existing active parties)
             $totalReceivables = DB::table('journal_entries')
-                ->where('party_type', \App\Models\Customer::class)
-                ->selectRaw('COALESCE(SUM(debit) - SUM(credit), 0) as total')
+                ->join('customers', 'journal_entries.party_id', '=', 'customers.id')
+                ->where('journal_entries.party_type', \App\Models\Customer::class)
+                ->selectRaw('COALESCE(SUM(journal_entries.debit) - SUM(journal_entries.credit), 0) as total')
                 ->value('total') ?? 0;
 
             $apId = app(\App\Services\BalanceService::class)->getAccountsPayableId();
             $totalPayables = DB::table('journal_entries')
-                ->where('party_type', \App\Models\Vendor::class)
-                ->where('account_id', $apId)
-                ->selectRaw('COALESCE(SUM(credit) - SUM(debit), 0) as total')
+                ->join('vendors', 'journal_entries.party_id', '=', 'vendors.id')
+                ->where('journal_entries.party_type', \App\Models\Vendor::class)
+                ->where('journal_entries.account_id', $apId)
+                ->selectRaw('COALESCE(SUM(journal_entries.credit) - SUM(journal_entries.debit), 0) as total')
                 ->value('total') ?? 0;
 
             // Expenses Today
@@ -374,31 +377,40 @@ class HomeController extends Controller
             $expensesTodayV2 = DB::table('voucher_masters')->where('voucher_type', 'expense')->whereDate('date', \Carbon\Carbon::today())->sum('total_amount');
             $expensesToday = $expensesTodayV1 + $expensesTodayV2;
 
-            // Total Stock Valuation (Supports both simple products and multi-variant pricing)
-            $reportingCtrl = app(\App\Http\Controllers\ReportingController::class);
-            $allProducts = \App\Models\Product::with(['warehouseStocks'])->get();
-            $totalStockValue = 0;
+            // Total Stock Valuation (Synchronized 100% with Item Stock Valuation Report)
+            try {
+                $stockReportRes = app(\App\Http\Controllers\ReportingController::class)->fetchItemStock(new \Illuminate\Http\Request());
+                $stockReportData = $stockReportRes->getData(true);
+                $totalStockValue = (float)($stockReportData['grand_total'] ?? 0);
+            } catch (\Exception $e) {
+                \Log::error('Error fetching item stock valuation for dashboard: ' . $e->getMessage());
+                $totalStockValue = 0;
+            }
 
-            foreach ($allProducts as $p) {
-                $decoded = is_string($p->color) ? json_decode($p->color, true) : $p->color;
-                $hasVariants = (is_array($decoded) && count($decoded) > 0 && isset($decoded[0]['name']));
+            if ($totalStockValue <= 0) {
+                $reportingCtrl = app(\App\Http\Controllers\ReportingController::class);
+                $allProducts = \App\Models\Product::with(['warehouseStocks'])->get();
+                foreach ($allProducts as $p) {
+                    $decoded = is_string($p->color) ? json_decode($p->color, true) : $p->color;
+                    $hasVariants = (is_array($decoded) && count($decoded) > 0 && isset($decoded[0]['name']));
 
-                if ($hasVariants) {
-                    $variants = $reportingCtrl->getVariantStockBalances($p, 'all');
-                    foreach ($variants as $idx => $v) {
-                        $vPieces = (float)($v['stock'] ?? 0);
-                        if ($vPieces <= 0) continue;
-                        $rawV = $decoded[$idx] ?? [];
-                        $vPrice = (float)($rawV['purch_price'] ?? $p->purchase_price_per_piece);
-                        if ($vPrice <= 0) $vPrice = (float)$p->purchase_price_per_piece;
-                        $totalStockValue += ($vPieces * $vPrice);
+                    if ($hasVariants) {
+                        $variants = $reportingCtrl->getVariantStockBalances($p, 'all');
+                        foreach ($variants as $idx => $v) {
+                            $vPieces = (float)($v['stock'] ?? 0);
+                            if ($vPieces <= 0) continue;
+                            $rawV = $decoded[$idx] ?? [];
+                            $vPrice = (float)($rawV['purch_price'] ?? $p->purchase_price_per_piece);
+                            if ($vPrice <= 0) $vPrice = (float)$p->purchase_price_per_piece;
+                            $totalStockValue += ($vPieces * $vPrice);
+                        }
+                    } else {
+                        $dashPrice = ($p->size_mode === 'by_size') 
+                            ? ((float)($p->pieces_per_m2 ?? 0) * (float)($p->purchase_price_per_m2 ?? 0)) 
+                            : (float)($p->purchase_price_per_piece ?? 0);
+                        $whTotalPieces = (float)$p->warehouseStocks->sum('total_pieces');
+                        $totalStockValue += ($whTotalPieces * $dashPrice);
                     }
-                } else {
-                    $dashPrice = ($p->size_mode === 'by_size') 
-                        ? ((float)($p->pieces_per_m2 ?? 0) * (float)($p->purchase_price_per_m2 ?? 0)) 
-                        : (float)($p->purchase_price_per_piece ?? 0);
-                    $whTotalPieces = (float)$p->warehouseStocks->sum('total_pieces');
-                    $totalStockValue += ($whTotalPieces * $dashPrice);
                 }
             }
 

@@ -998,7 +998,7 @@
             </a>
 
             <!-- Pillar 4: Stock Valuation -->
-            <a href="{{ route('reports.onhand') }}" class="conclusion-pillar-card" title="Click to view Warehouse On-Hand Stock Report">
+            <a href="{{ route('report.item_stock') }}" class="conclusion-pillar-card" title="Click to view Item Stock Valuation Report">
                 <div class="pillar-header">
                     <span class="pillar-label"><i class="fa-solid fa-boxes-stacked text-warning me-1"></i> 4. Stock Value</span>
                     <i class="fa-solid fa-arrow-up-right-from-square pillar-ext-icon"></i>
@@ -1329,7 +1329,7 @@
                 <div class="kpi-icon"><i class="fa-solid fa-box-open"></i></div>
             </div>
             <div class="kpi-value">Rs {{ number_format($totalStockValue, 0) }}</div>
-            <a href="{{ route('reports.onhand') }}" style="font-size:0.75rem; color:#ffffff; font-weight:700;">View On-Hand Stock →</a>
+            <a href="{{ route('report.item_stock') }}" style="font-size:0.75rem; color:#ffffff; font-weight:700;">View Stock Valuation →</a>
         </div>
 
     </div>
