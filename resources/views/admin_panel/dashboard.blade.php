@@ -229,16 +229,16 @@
     }
 
     /* =============================================
-       BUSINESS CONCLUSION HERO BANNER
+       BUSINESS CONCLUSION HERO BANNER (RE-DESIGNED)
     ============================================= */
     .db-conclusion-card {
-        background: linear-gradient(135deg, #091224 0%, #0f1c3f 55%, #16244f 100%);
-        border-radius: 18px;
-        padding: 1.35rem 1.75rem;
+        background: linear-gradient(135deg, #091224 0%, #0c1836 45%, #15244d 100%);
+        border-radius: 20px;
+        padding: 1.5rem 1.85rem;
         margin-bottom: 2rem;
         color: #ffffff;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        box-shadow: 0 10px 28px -4px rgba(11, 20, 48, 0.35);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        box-shadow: 0 12px 35px -6px rgba(11, 20, 48, 0.45);
         position: relative;
         overflow: hidden;
     }
@@ -247,102 +247,200 @@
         position: absolute;
         top: -60%;
         right: -8%;
-        width: 320px;
-        height: 320px;
-        background: radial-gradient(circle, rgba(56, 189, 248, 0.12) 0%, transparent 70%);
+        width: 360px;
+        height: 360px;
+        background: radial-gradient(circle, rgba(56, 189, 248, 0.15) 0%, transparent 70%);
         pointer-events: none;
     }
-    .db-conclusion-grid {
+    .conclusion-top-bar {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 2rem;
+        gap: 1rem;
+        margin-bottom: 1.25rem;
+        padding-bottom: 0.85rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
         position: relative;
         z-index: 1;
     }
-    .conclusion-left {
-        flex: 1.4;
-        min-width: 0;
-    }
-    .conclusion-header {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        font-size: 1.08rem;
+    .conclusion-title-text {
+        font-size: 1.12rem;
         font-weight: 800;
         color: #ffffff;
-        margin-bottom: 0.65rem;
         letter-spacing: -0.01em;
     }
-    .conclusion-formula {
+    .conclusion-glow-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: #10b981;
+        box-shadow: 0 0 10px #10b981;
+        display: inline-block;
+    }
+    .conclusion-live-chip {
+        font-size: 0.76rem;
+        font-weight: 700;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: rgba(16, 185, 129, 0.15);
+        border: 1px solid rgba(16, 185, 129, 0.35);
+        color: #34d399;
+    }
+    .conclusion-pillars-grid {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 0.85rem;
+        margin-bottom: 1.25rem;
+        position: relative;
+        z-index: 1;
+    }
+    @media (max-width: 992px) {
+        .conclusion-pillars-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+    @media (max-width: 576px) {
+        .conclusion-pillars-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+    .conclusion-pillar-card {
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 14px;
+        padding: 0.9rem 1rem;
+        text-decoration: none !important;
         display: flex;
         flex-direction: column;
-        gap: 0.3rem;
-        font-size: 0.86rem;
-        line-height: 1.45;
+        justify-content: space-between;
+        transition: all 0.25s ease;
+        position: relative;
+        overflow: hidden;
     }
-    .formula-row {
-        color: #94a3b8;
+    .conclusion-pillar-card:hover {
+        background: rgba(255, 255, 255, 0.1);
+        border-color: rgba(56, 189, 248, 0.4);
+        transform: translateY(-2px);
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
     }
-    .formula-row strong {
-        color: #f8fafc;
-        font-weight: 700;
-    }
-    .formula-result {
-        margin-top: 0.35rem;
-        font-weight: 800;
-        font-size: 0.95rem;
-        color: #34d399;
+    .pillar-header {
         display: flex;
-        align-items: baseline;
-        gap: 0.4rem;
-        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 0.4rem;
     }
-    .formula-result .amt {
-        color: #34d399;
-        font-size: 1.22rem;
-        font-weight: 900;
-        letter-spacing: -0.01em;
-    }
-    .conclusion-divider {
-        width: 1px;
-        align-self: stretch;
-        background: rgba(255, 255, 255, 0.12);
-    }
-    .conclusion-right {
-        text-align: right;
-        flex: 1;
-        min-width: 230px;
-    }
-    .conclusion-biz-tag {
+    .pillar-label {
         font-size: 0.74rem;
+        font-weight: 700;
+        color: #cbd5e1;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+    .pillar-ext-icon {
+        font-size: 0.7rem;
+        color: #94a3b8;
+        opacity: 0.7;
+        transition: all 0.2s;
+    }
+    .conclusion-pillar-card:hover .pillar-ext-icon {
+        color: #38bdf8;
+        opacity: 1;
+        transform: translate(2px, -2px);
+    }
+    .pillar-value {
+        font-size: 1.32rem;
+        font-weight: 900;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+        margin-bottom: 0.35rem;
+    }
+    .pillar-footer {
+        font-size: 0.72rem;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+    }
+    .pillar-link-hint {
+        color: #38bdf8;
+        font-weight: 700;
+        opacity: 0.85;
+    }
+    .conclusion-pillar-card:hover .pillar-link-hint {
+        opacity: 1;
+        text-decoration: underline;
+    }
+    .conclusion-equation-banner {
+        background: rgba(15, 23, 42, 0.6);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 16px;
+        padding: 1.15rem 1.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        margin-bottom: 1.1rem;
+        position: relative;
+        z-index: 1;
+        backdrop-filter: blur(8px);
+    }
+    @media (max-width: 768px) {
+        .conclusion-equation-banner {
+            flex-direction: column;
+            text-align: center;
+            gap: 0.75rem;
+        }
+    }
+    .eq-block {
+        display: flex;
+        flex-direction: column;
+    }
+    .eq-label {
+        font-size: 0.72rem;
         font-weight: 800;
         text-transform: uppercase;
-        letter-spacing: 0.08em;
+        letter-spacing: 0.06em;
         color: #94a3b8;
-        margin-bottom: 0.3rem;
+        margin-bottom: 0.15rem;
     }
-    .conclusion-biz-breakdown {
-        font-size: 0.8rem;
-        color: #94a3b8;
-        line-height: 1.4;
+    .eq-subtext {
+        font-size: 0.72rem;
+        color: #64748b;
+        margin-bottom: 0.25rem;
     }
-    .conclusion-biz-breakdown strong {
-        color: #f1f5f9;
-    }
-    .conclusion-total-val {
-        font-size: 2rem;
+    .eq-val {
+        font-size: 1.35rem;
         font-weight: 900;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+    }
+    .eq-operator {
+        font-size: 1.45rem;
+        font-weight: 900;
+        color: #64748b;
+    }
+    .eq-total-block {
+        text-align: right;
+    }
+    @media (max-width: 768px) {
+        .eq-total-block {
+            text-align: center;
+        }
+    }
+    .text-cyan-glow {
+        color: #38bdf8 !important;
+    }
+    .eq-grand-total {
+        font-size: 2.1rem;
+        font-weight: 950;
         color: #38bdf8;
         letter-spacing: -0.02em;
-        margin-top: 0.35rem;
+        text-shadow: 0 0 25px rgba(56, 189, 248, 0.35);
         line-height: 1.1;
-        text-shadow: 0 0 20px rgba(56, 189, 248, 0.3);
     }
     .conclusion-summary {
-        margin-top: 1rem;
         padding-top: 0.85rem;
-        border-top: 1px solid rgba(255, 255, 255, 0.12);
+        border-top: 1px solid rgba(255, 255, 255, 0.1);
         display: flex;
         flex-wrap: wrap;
         align-items: center;
@@ -367,6 +465,13 @@
         font-weight: 600;
         color: #e2e8f0;
     }
+    .text-emerald { color: #34d399 !important; }
+    .text-emerald-soft { color: #6ee7b7 !important; }
+    .text-rose { color: #fb7185 !important; }
+    .text-rose-soft { color: #fda4af !important; }
+    .text-amber { color: #f59e0b !important; }
+    .text-amber-soft { color: #fcd34d !important; }
+    .text-cyan { color: #38bdf8 !important; }
 
     /* Gradient Card Variations (Matching Screenshot Style) */
     .kpi-gradient-card {
@@ -840,50 +945,106 @@
         $stockShare = $calcTotalBusinessValue > 0 ? (100 - $liquidShare) : 0;
     @endphp
     <div class="db-conclusion-card">
-        <div class="db-conclusion-grid">
-            <div class="conclusion-left">
-                <div class="conclusion-header">
-                    <span style="font-size: 1.25rem;">💡</span>
-                    <span>Business Conclusion</span>
-                </div>
-                <div class="conclusion-formula">
-                    <div class="formula-row">
-                        (Customer Dues <strong style="color: #ffffff;">Rs. {{ number_format($dispReceivables, 0) }}</strong> + Cash & Bank <strong style="color: #ffffff;">Rs. {{ number_format($dispCashBank, 0) }}</strong>)
-                    </div>
-                    <div class="formula-row">
-                        - Vendor Dues <strong style="color: #fb7185;">Rs. {{ number_format($dispPayables, 0) }}</strong>
-                    </div>
-                    <div class="formula-result">
-                        <span>= Net Liquid Balance:</span>
-                        <span class="amt">Rs. {{ number_format($calcLiquidBalance, 0) }}</span>
-                    </div>
-                </div>
+        <!-- Top Executive Header -->
+        <div class="conclusion-top-bar">
+            <div class="d-flex align-items-center gap-2">
+                <span class="conclusion-glow-dot"></span>
+                <span class="conclusion-title-text"><i class="fa-solid fa-chart-pie me-1 text-info"></i> Verified Business Net Worth & Valuation</span>
             </div>
-
-            <div class="conclusion-divider"></div>
-
-            <div class="conclusion-right">
-                <div class="conclusion-biz-tag">TOTAL BUSINESS VALUE</div>
-                <div class="conclusion-biz-breakdown">
-                    Net Liquid Balance <strong>Rs. {{ number_format($calcLiquidBalance, 0) }}</strong><br>
-                    + Stock Value <strong>Rs. {{ number_format($dispStockValue, 0) }}</strong>
-                </div>
-                <div class="conclusion-total-val">
-                    Rs. {{ number_format($calcTotalBusinessValue, 0) }}
-                </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="conclusion-live-chip"><i class="fa-solid fa-shield-check me-1"></i> Live Real-Time Audit</span>
             </div>
         </div>
+
+        <!-- 4 Verified Metric Pillars with direct drill-down links -->
+        <div class="conclusion-pillars-grid">
+            <!-- Pillar 1: Customer Dues -->
+            <a href="{{ route('report.recovery') }}" class="conclusion-pillar-card" title="Click to view Customer Recovery Report">
+                <div class="pillar-header">
+                    <span class="pillar-label"><i class="fa-solid fa-users text-info me-1"></i> 1. Customer Dues</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square pillar-ext-icon"></i>
+                </div>
+                <div class="pillar-value text-white">Rs. {{ number_format($dispReceivables, 0) }}</div>
+                <div class="pillar-footer text-emerald-soft">
+                    <span><i class="fa-solid fa-plus-circle me-1"></i> Market Recovery</span>
+                    <span class="pillar-link-hint">Verify →</span>
+                </div>
+            </a>
+
+            <!-- Pillar 2: Cash & Bank -->
+            <a href="#accountListPanel" class="conclusion-pillar-card" title="Click to inspect Cash in Hand & Bank Balances">
+                <div class="pillar-header">
+                    <span class="pillar-label"><i class="fa-solid fa-wallet text-success me-1"></i> 2. Cash & Bank</span>
+                    <i class="fa-solid fa-arrow-down-to-bracket pillar-ext-icon"></i>
+                </div>
+                <div class="pillar-value text-white">Rs. {{ number_format($dispCashBank, 0) }}</div>
+                <div class="pillar-footer text-emerald-soft">
+                    <span><i class="fa-solid fa-sack-dollar me-1"></i> Liquid Reserves</span>
+                    <span class="pillar-link-hint">Inspect ↓</span>
+                </div>
+            </a>
+
+            <!-- Pillar 3: Vendor Dues -->
+            <a href="{{ route('report.payable') }}" class="conclusion-pillar-card" title="Click to view Vendor Payables Report">
+                <div class="pillar-header">
+                    <span class="pillar-label"><i class="fa-solid fa-industry text-danger me-1"></i> 3. Vendor Dues</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square pillar-ext-icon"></i>
+                </div>
+                <div class="pillar-value text-rose">Rs. {{ number_format($dispPayables, 0) }}</div>
+                <div class="pillar-footer text-rose-soft">
+                    <span><i class="fa-solid fa-minus-circle me-1"></i> To Pay Suppliers</span>
+                    <span class="pillar-link-hint">Verify →</span>
+                </div>
+            </a>
+
+            <!-- Pillar 4: Stock Valuation -->
+            <a href="{{ route('reports.onhand') }}" class="conclusion-pillar-card" title="Click to view Warehouse On-Hand Stock Report">
+                <div class="pillar-header">
+                    <span class="pillar-label"><i class="fa-solid fa-boxes-stacked text-warning me-1"></i> 4. Stock Value</span>
+                    <i class="fa-solid fa-arrow-up-right-from-square pillar-ext-icon"></i>
+                </div>
+                <div class="pillar-value text-amber">Rs. {{ number_format($dispStockValue, 0) }}</div>
+                <div class="pillar-footer text-amber-soft">
+                    <span><i class="fa-solid fa-box-open me-1"></i> Inventory at Cost</span>
+                    <span class="pillar-link-hint">Verify →</span>
+                </div>
+            </a>
+        </div>
+
+        <!-- Master Calculation Equation Banner -->
+        <div class="conclusion-equation-banner">
+            <div class="eq-block">
+                <div class="eq-label">NET LIQUID BALANCE</div>
+                <div class="eq-subtext">(Dues + Cash) − Vendor</div>
+                <div class="eq-val text-emerald">Rs. {{ number_format($calcLiquidBalance, 0) }}</div>
+            </div>
+
+            <div class="eq-operator">+</div>
+
+            <div class="eq-block">
+                <div class="eq-label">STOCK ASSETS</div>
+                <div class="eq-subtext">Physical Warehouse Stock</div>
+                <div class="eq-val text-amber">Rs. {{ number_format($dispStockValue, 0) }}</div>
+            </div>
+
+            <div class="eq-operator">=</div>
+
+            <div class="eq-block eq-total-block">
+                <div class="eq-label text-cyan-glow">TOTAL BUSINESS VALUE</div>
+                <div class="eq-subtext">True Verified Company Worth</div>
+                <div class="eq-val eq-grand-total">Rs. {{ number_format($calcTotalBusinessValue, 0) }}</div>
+            </div>
+        </div>
+
+        <!-- Bottom Audit Verification Summary -->
         <div class="conclusion-summary">
             <div>
-                <strong style="color: #ffffff;">Summary:</strong>
-                Liquid Assets (<strong style="color: #e2e8f0;">Rs. {{ number_format($totalLiquidAssets, 0) }}</strong>)
-                {{ $calcLiquidBalance >= 0 ? 'exceed' : 'trail' }} Vendor Dues by
-                <strong style="color: {{ $calcLiquidBalance >= 0 ? '#34d399' : '#fb7185' }};">Rs. {{ number_format(abs($calcLiquidBalance), 0) }}</strong>
-                &bull; {{ $cashCoverage }}.
+                <strong style="color: #ffffff;"><i class="fa-solid fa-check-double text-success me-1"></i> Audit Verification:</strong>
+                Agar market se saray udhaar (<strong class="text-white">Rs. {{ number_format($dispReceivables, 0) }}</strong>) collect karein aur suppliers ko (<strong class="text-rose">Rs. {{ number_format($dispPayables, 0) }}</strong>) ada karein, to aapke paas <strong class="text-emerald">Rs. {{ number_format($calcLiquidBalance, 0) }}</strong> pure cash bachega. Is mein godown ka stock (<strong class="text-amber">Rs. {{ number_format($dispStockValue, 0) }}</strong>) milane se karobar ki kul qeemat <strong class="text-cyan">Rs. {{ number_format($calcTotalBusinessValue, 0) }}</strong> hai &bull; {{ $cashCoverage }}.
             </div>
             <div class="conclusion-summary-badges">
-                <span class="conclusion-badge">Liquid Share: {{ $liquidShare }}%</span>
-                <span class="conclusion-badge">Stock Share: {{ $stockShare }}%</span>
+                <span class="conclusion-badge"><i class="fa-solid fa-coins me-1 text-emerald"></i> Liquid Capital: {{ $liquidShare }}%</span>
+                <span class="conclusion-badge"><i class="fa-solid fa-cubes me-1 text-warning"></i> Inventory: {{ $stockShare }}%</span>
             </div>
         </div>
     </div>
@@ -1176,7 +1337,7 @@
     {{-- =============================================
          6.5 CASH & BANK BALANCES LIST PANEL (Screenshot Style)
     ============================================= --}}
-    <div class="account-card-panel">
+    <div class="account-card-panel" id="accountListPanel">
         <div class="account-card-header">
             <span style="font-size: 1.15rem;">🏛️</span>
             <span style="font-weight: 800; font-size: 0.95rem; color: var(--text);">Cash & Bank Balances</span>

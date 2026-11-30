@@ -465,6 +465,21 @@ class PurchaseController extends Controller
                 ];
                 // stocks
                 $this->upsertStocks($item->product_id, +$baseQty, $branchId, $warehouseId);
+
+                // Auto-sync product master purchase price to latest purchase rate so Stock Valuation stays 100% accurate!
+                if ($baseQty > 0 && (float)$item->line_total > 0) {
+                    $unitCostPerPiece = (float)$item->line_total / $baseQty;
+                    if ($unitCostPerPiece > 0) {
+                        $prod = Product::find($item->product_id);
+                        if ($prod) {
+                            $prod->purchase_price_per_piece = round($unitCostPerPiece, 2);
+                            if ($isCarton && $ppb > 0) {
+                                $prod->purchase_price_per_box = round($unitCostPerPiece * $ppb, 2);
+                            }
+                            $prod->save();
+                        }
+                    }
+                }
             }
 
             if (! empty($movRows)) {
