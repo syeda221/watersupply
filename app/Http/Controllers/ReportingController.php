@@ -2865,11 +2865,17 @@ class ReportingController extends Controller
         $totalFinal = 0;
 
         foreach ($vendors as $v) {
+            $vendorModel = \App\Models\Vendor::find($v->id);
+            if ($vendorModel) {
+                $balanceService->ensureVendorOpeningBalance($vendorModel);
+            }
+
             $initialOpening = (float) ($v->opening_balance ?? 0);
 
             $priorStats = DB::table('journal_entries')
                 ->where('party_type', \App\Models\Vendor::class)
                 ->where('party_id', $v->id)
+                ->where('account_id', $apId)
                 ->where('entry_date', '<', $startDate)
                 ->where('description', 'NOT LIKE', 'Opening Balance%')
                 ->selectRaw('COALESCE(SUM(credit), 0) as credits, COALESCE(SUM(debit), 0) as debits')
@@ -2879,26 +2885,23 @@ class ReportingController extends Controller
             $priorDebits = (float) ($priorStats->debits ?? 0);
 
             $opening = $initialOpening + $priorCredits - $priorDebits;
-            
-            $purchasesRaw = DB::table('purchases')
-                ->where('vendor_id', $v->id)
-                ->where('status_purchase', 'approved')
-                ->whereBetween('purchase_date', [$startDate, $endDate])
-                ->sum('net_amount');
 
-            $returnsRaw = DB::table('purchase_returns')
-                ->where('vendor_id', $v->id)
-                ->whereBetween('return_date', [$startDate, $endDate])
-                ->sum('net_amount');
-            
-            $purchases = (float) $purchasesRaw - (float) $returnsRaw;
-
-            $paid = (float) \App\Models\JournalEntry::where('party_type', \App\Models\Vendor::class)
+            // Period stats from Accounts Payable journal entries so every transaction matches Dashboard/GL 100%
+            $periodStats = DB::table('journal_entries')
+                ->where('party_type', \App\Models\Vendor::class)
                 ->where('party_id', $v->id)
                 ->where('account_id', $apId)
                 ->whereBetween('entry_date', [$startDate, $dateEndParams])
                 ->where('description', 'NOT LIKE', 'Opening Balance%')
-                ->sum('debit');
+                ->selectRaw("
+                    COALESCE(SUM(credit), 0) as total_credits,
+                    COALESCE(SUM(CASE WHEN description LIKE 'Debit Note for Return%' THEN debit ELSE 0 END), 0) as return_debits,
+                    COALESCE(SUM(CASE WHEN description NOT LIKE 'Debit Note for Return%' THEN debit ELSE 0 END), 0) as payment_debits
+                ")
+                ->first();
+
+            $purchases = (float) ($periodStats->total_credits ?? 0) - (float) ($periodStats->return_debits ?? 0);
+            $paid = (float) ($periodStats->payment_debits ?? 0);
             
             $final = $opening + $purchases - $paid;
 

@@ -170,8 +170,13 @@ class VendorController extends Controller
     public function vendors_ledger()
     {
         if (Auth::check()) {
-            // Get all ledgers
-            $VendorLedgers = VendorLedger::with('vendor')->get();
+            // Get unique latest ledger row per vendor so duplicates never appear
+            $VendorLedgers = VendorLedger::with('vendor')
+                ->orderByDesc('id')
+                ->get()
+                ->filter(fn($l) => $l->vendor !== null)
+                ->unique('vendor_id')
+                ->values();
             
             // Recalculate balances from Journal Entries
             $balanceService = app(\App\Services\BalanceService::class);
@@ -263,9 +268,9 @@ class VendorController extends Controller
     // Get vendor balance by vendor id
     public function getVendorBalance($id)
     {
-        $ledger = VendorLedger::where('vendor_id', $id)->first();
+        $balance = app(\App\Services\BalanceService::class)->getVendorBalance((int) $id);
         return response()->json([
-            'closing_balance' => $ledger ? $ledger->closing_balance : 0
+            'closing_balance' => round($balance, 2)
         ]);
     }
 

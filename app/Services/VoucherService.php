@@ -70,7 +70,7 @@ class VoucherService
                 }
                 
                 // 5. Post to Journal
-                $this->postToJournal($voucher);
+                $this->postToJournal($voucher, $lines);
             }
 
             return $voucher;
@@ -104,9 +104,32 @@ class VoucherService
     /**
      * Convert Voucher Details into Journal Entries
      */
-    private function postToJournal(VoucherMaster $voucher)
+    private function postToJournal(VoucherMaster $voucher, array $rawLines = [])
     {
-        foreach ($voucher->details as $detail) {
+        foreach ($voucher->details as $idx => $detail) {
+            $rawLine = $rawLines[$idx] ?? null;
+
+            // If caller specified explicit per-line party metadata (for multi-row vouchers), resolve that party
+            if (is_array($rawLine) && array_key_exists('party_type', $rawLine)) {
+                $lineParty = null;
+                if (!empty($rawLine['party_type']) && !empty($rawLine['party_id'])) {
+                    $partyClass = $rawLine['party_type'];
+                    if (class_exists($partyClass)) {
+                        $lineParty = $partyClass::find($rawLine['party_id']);
+                    }
+                }
+
+                $this->journalService->recordEntry(
+                    $voucher,
+                    $detail->account_id,
+                    $detail->debit,
+                    $detail->credit,
+                    $detail->narration ?? $voucher->remarks,
+                    $voucher->date->format('Y-m-d'),
+                    $lineParty
+                );
+                continue;
+            }
             
             $includeParty = true;
 

@@ -546,6 +546,44 @@
                     calculateTotal();
                 }
             });
+
+            // Validate before submitting classic Payment Voucher form
+            $('#paymentForm').on('submit', function(e) {
+                calculateTotal();
+                let sourceAcc = $('#payFromAccount').val();
+                if (!sourceAcc) {
+                    e.preventDefault();
+                    alert('Please select a Pay From Account (Cash / Bank) before saving.');
+                    $('#payFromAccount').focus();
+                    return false;
+                }
+
+                let validRowCount = 0;
+                let rowError = '';
+                $('#voucherTable tbody tr').each(function(idx) {
+                    let rType = $(this).find('.rowType').val();
+                    let rParty = $(this).find('.rowParty').val();
+                    let rAmt = parseFloat($(this).find('.amount').val()) || 0;
+                    if (rAmt > 0) {
+                        if (!rType || !rParty) {
+                            rowError = 'Row ' + (idx + 1) + ': Please select both Party Type and Party.';
+                            return false;
+                        }
+                        validRowCount++;
+                    }
+                });
+
+                if (rowError) {
+                    e.preventDefault();
+                    alert(rowError);
+                    return false;
+                }
+                if (validRowCount === 0 || (parseFloat($('#totalAmount').val()) || 0) <= 0) {
+                    e.preventDefault();
+                    alert('Please select a Party and enter a valid Amount greater than 0.');
+                    return false;
+                }
+            });
         });
     </script>
 @endsection

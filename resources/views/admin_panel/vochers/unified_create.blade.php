@@ -1332,6 +1332,40 @@
         $('.voucher-form').on('submit', function(e) {
             e.preventDefault();
             var $form = $(this);
+
+            // Keep hidden total_amount fields synchronized even if filled via paste/autofill
+            if ($('#po_amount').length) {
+                $('#po_total_amount').val($('#po_amount').val() || '');
+            }
+            if ($('#pi_amount').length) {
+                $('#pi_total_amount').val($('#pi_amount').val() || '');
+            }
+            if ($form.closest('#form-expense').length) {
+                calcExpenseTotal();
+            }
+
+            // Validate enabled required fields inside this active form (since form has novalidate for hidden tabs)
+            var invalidField = null;
+            var invalidLabel = '';
+            $form.find(':input[required]:not(:disabled)').each(function() {
+                var val = $(this).val();
+                if (val === null || String(val).trim() === '' || ($(this).attr('type') === 'number' && parseFloat(val) <= 0)) {
+                    invalidField = $(this);
+                    invalidLabel = $(this).closest('.col-md-1, .col-md-2, .col-md-3, .col-md-4, .col-md-5, .col-md-6, .col-md-8, .col-md-12, td, div').find('label.form-label').first().text().replace('*', '').trim() || 'Required Field';
+                    return false;
+                }
+            });
+
+            if (invalidField) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Required Information Missing',
+                    text: 'Please fill in a valid value for: ' + invalidLabel
+                });
+                invalidField.focus();
+                return;
+            }
+
             var action = $form.data('action');
             var formData = new FormData(this);
 
@@ -1348,6 +1382,11 @@
                 success: function(response) {
                     $('#loadingOverlay').removeClass('show');
                     $form.find('button[type="submit"]').prop('disabled', false);
+
+                    if (response && response.success === false) {
+                        Swal.fire({ icon: 'error', title: 'Error', text: response.message || 'Could not save voucher.' });
+                        return;
+                    }
 
                     var msg = response.message || response.success || 'Voucher saved successfully!';
 

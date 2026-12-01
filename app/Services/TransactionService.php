@@ -232,28 +232,24 @@ class TransactionService
 
             // 5. Update Legacy Vendor Ledger (Critical for consistency)
             if ($purchase->vendor_id) {
-                // Fetch latest ledger to get current balance
+                $exactBal = $balanceService->getVendorBalance($purchase->vendor_id);
                 $lastEntry = \App\Models\VendorLedger::where('vendor_id', $purchase->vendor_id)
-                    ->lockForUpdate() 
                     ->orderBy('id', 'desc')
                     ->first();
 
-                $prevBal = $lastEntry ? $lastEntry->closing_balance : 0;
-                // Payment reduces payable balance (Debit Vendor)
-                // Note: Vendor balance in this system seems to be Credit-based (Payable = Positive)
-                $newBal = $prevBal - $totalPaid;
-
-                \Log::info("Legacy Ledger (Payment): Vendor #{$purchase->vendor_id}. Prev: {$prevBal} - Paid: {$totalPaid} = New: {$newBal}");
-
-                \App\Models\VendorLedger::updateOrCreate(
-                    ['vendor_id' => $purchase->vendor_id],
-                    [
+                if ($lastEntry) {
+                    $lastEntry->previous_balance = $lastEntry->closing_balance;
+                    $lastEntry->closing_balance = $exactBal;
+                    $lastEntry->save();
+                } else {
+                    \App\Models\VendorLedger::create([
+                        'vendor_id' => $purchase->vendor_id,
                         'admin_or_user_id' => auth()->id() ?? 1,
-                        'previous_balance' => $prevBal,
-                        'closing_balance' => $newBal,
-                        'opening_balance' => $lastEntry ? $lastEntry->opening_balance : 0,
-                    ]
-                );
+                        'previous_balance' => 0,
+                        'closing_balance' => $exactBal,
+                        'opening_balance' => 0,
+                    ]);
+                }
             }
 
             // Update Paid Amount in Purchase

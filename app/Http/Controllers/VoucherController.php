@@ -466,7 +466,29 @@ class VoucherController extends Controller
     {
         DB::beginTransaction();
         try {
-            $rvid = $request->rvid ?: \App\Models\ReceiptsVoucher::generateRVID(auth()->id());
+            $receiptDate = $request->receipt_date ?: ($request->payment_date ?: ($request->entry_date ?: date('Y-m-d')));
+            $entryDate = $request->entry_date ?: $receiptDate;
+
+            if (empty($request->vendor_type) || empty($request->vendor_id)) {
+                throw new \Exception('Please select a Party (Customer/Vendor) before saving.');
+            }
+
+            // Compute total strictly from valid positive rows
+            $computedTotal = 0;
+            if (is_array($request->row_account_id) && is_array($request->amount)) {
+                foreach ($request->row_account_id as $idx => $accId) {
+                    $amt = (float) ($request->amount[$idx] ?? 0);
+                    if (! empty($accId) && $amt > 0) {
+                        $computedTotal += $amt;
+                    }
+                }
+            }
+            $totalAmt = $computedTotal > 0 ? $computedTotal : (float) $request->total_amount;
+            if ($totalAmt <= 0 || $computedTotal <= 0) {
+                throw new \Exception('Please select a Deposit Account (Cash/Bank) and enter a valid Amount greater than 0.');
+            }
+
+            $rvid = $request->rvid ?: \App\Models\ReceiptsVoucher::generateRVID(auth()->id() ?? 1);
             $narrationIds = [];
 
             if ($request->narration_id && is_array($request->narration_id)) {
@@ -475,28 +497,23 @@ class VoucherController extends Controller
                     $manualType = $request->narration_type_text[$index] ?? 'Manual';
 
                     if (empty($narrId) && ! empty($manualText)) {
-                        // Auto expense_head set based on voucher type
                         $expenseHead = 'Receipts Voucher';
-                        if (stripos($manualType, 'Receipt') !== false || $request->voucher_type == 'receipt') {
-                            $expenseHead = 'Receipts Voucher';
-                        }
-
                         $new = \App\Models\Narration::create([
                             'expense_head' => $expenseHead,
                             'narration' => $manualText,
                         ]);
 
-                        $narrationIds[] = (string) $new->id; // store as string → ["7"]
+                        $narrationIds[] = (string) $new->id;
                     } else {
-                        $narrationIds[] = (string) $narrId; // force string format
+                        $narrationIds[] = (string) $narrId;
                     }
                 }
             }
 
             $voucherData = [
                 'rvid' => $rvid,
-                'receipt_date' => $request->receipt_date,
-                'entry_date' => $request->entry_date,
+                'receipt_date' => $receiptDate,
+                'entry_date' => $entryDate,
                 'type' => $request->vendor_type,
                 'party_id' => $request->vendor_id,
                 'tel' => $request->tel,
@@ -507,100 +524,100 @@ class VoucherController extends Controller
                 'row_account_head' => json_encode($request->row_account_head),
                 'row_account_id' => json_encode($request->row_account_id),
                 'discount_value' => json_encode($request->discount_value),
-                // 'kg'               => json_encode($request->kg),
                 'rate' => json_encode($request->rate),
                 'amount' => json_encode($request->amount),
-                'total_amount' => $request->total_amount,
+                'total_amount' => $totalAmt,
                 'processed' => true,
             ];
 
             $rec = ReceiptsVoucher::create($voucherData);
+
             // ✅ V2 VOUCHER INTEGRATION (Primary Logic Now)
-            try {
-                \Log::info('V2 Integration Start. Type: '.$request->vendor_type.', ID: '.$request->vendor_id);
+            $vType = strtolower($request->vendor_type);
+            $partyType = null;
+            $creditAccountId = null;
+            $balanceService = app(\App\Services\BalanceService::class);
 
-                $vType = strtolower($request->vendor_type);
-                $partyType = null;
-                $creditAccountId = null;
-                $balanceService = app(\App\Services\BalanceService::class);
+            if ($vType == 'customer' || $vType == 'walkin') {
+                $partyType = \App\Models\Customer::class;
+                $creditAccountId = $balanceService->getAccountsReceivableId();
+            } elseif ($vType == 'vendor') {
+                $partyType = \App\Models\Vendor::class;
+                $creditAccountId = $balanceService->getAccountsPayableId();
+            } else {
+                $partyType = \App\Models\Account::class;
+                $creditAccountId = $request->vendor_id;
+            }
 
-                if ($vType == 'customer' || $vType == 'walkin') {
-                    $partyType = \App\Models\Customer::class;
-                    $creditAccountId = $balanceService->getAccountsReceivableId();
-                } elseif ($vType == 'vendor') {
-                    $partyType = \App\Models\Vendor::class;
-                    $creditAccountId = $balanceService->getAccountsPayableId();
-                } else {
-                    $partyType = \App\Models\Account::class;
-                    $creditAccountId = $request->vendor_id;
+            if (! $creditAccountId) {
+                throw new \Exception('Control account for selected party type is missing.');
+            }
+
+            $v2Lines = [];
+            // DEBIT SIDE (Cash/Bank) - From Row Inputs
+            foreach ($request->row_account_id as $idx => $accId) {
+                $amt = (float) ($request->amount[$idx] ?? 0);
+                if (! empty($accId) && $amt > 0) {
+                    $v2Lines[] = [
+                        'account_id' => $accId,
+                        'debit' => $amt,
+                        'credit' => 0,
+                        'narration' => $request->narration_text[$idx] ?? 'Receipt',
+                        'party_type' => null,
+                        'party_id' => null,
+                    ];
                 }
+            }
 
-                if ($creditAccountId) {
-                    $v2Lines = [];
-                    // DEBIT SIDE (Cash/Bank) - From Row Inputs
-                    if ($request->row_account_id && $request->amount) {
-                        foreach ($request->row_account_id as $idx => $accId) {
-                            $amt = (float) ($request->amount[$idx] ?? 0);
-                            if ($amt > 0) {
-                                $v2Lines[] = [
-                                    'account_id' => $accId,
-                                    'debit' => $amt,
-                                    'credit' => 0,
-                                    'narration' => $request->narration_text[$idx] ?? 'Receipt',
-                                ];
-                            }
-                        }
-                    }
+            // CREDIT SIDE (Customer AR / Vendor AP / Account) - Total Amount
+            $v2Lines[] = [
+                'account_id' => $creditAccountId,
+                'debit' => 0,
+                'credit' => $totalAmt,
+                'narration' => 'Receipt from '.$request->vendor_type,
+                'party_type' => in_array($partyType, [\App\Models\Customer::class, \App\Models\Vendor::class]) ? $partyType : null,
+                'party_id' => in_array($partyType, [\App\Models\Customer::class, \App\Models\Vendor::class]) ? $request->vendor_id : null,
+            ];
 
-                    // CREDIT SIDE (Customer/AR) - Total Amount
-                    $totalAmt = (float) $request->total_amount;
-                    if ($totalAmt > 0) {
-                        $v2Lines[] = [
-                            'account_id' => $creditAccountId,
-                            'debit' => 0,
-                            'credit' => $totalAmt,
-                            'narration' => 'Receipt from '.$request->vendor_type,
-                        ];
-                    }
+            $v2Master = app(\App\Services\VoucherService::class)->createVoucher([
+                'voucher_type' => 'receipt',
+                'date' => $receiptDate,
+                'status' => 'posted',
+                'party_type' => $partyType,
+                'party_id' => $request->vendor_id,
+                'remarks' => $request->remarks." (Ref: $rvid)",
+            ], $v2Lines, auth()->id() ?? 1);
 
-                    $v2Master = null;
-                    if (! empty($v2Lines)) {
-                        $v2Master = app(\App\Services\VoucherService::class)->createVoucher([
-                            'voucher_type' => 'receipt',
-                            'date' => $request->receipt_date,
-                            'status' => 'posted',
-                            'party_type' => $partyType,
-                            'party_id' => $request->vendor_id,
-                            'remarks' => $request->remarks." (Ref: $rvid)",
-                        ], $v2Lines, auth()->id());
-
-                        \Log::info('V2 Voucher Created Successfully.');
-
-                        // ✅ Also update CustomerLedger for correct balance display on form
-                        if (($vType == 'customer' || $vType == 'walkin') && $totalAmt > 0) {
-                            $latestLedger = CustomerLedger::where('customer_id', $request->vendor_id)->latest()->first();
-                            $prevBal = $latestLedger ? $latestLedger->closing_balance : (
-                                \App\Models\Customer::find($request->vendor_id)->opening_balance ?? 0
-                            );
-                            CustomerLedger::create([
-                                'customer_id'      => $request->vendor_id,
-                                'admin_or_user_id' => auth()->id(),
-                                'previous_balance' => $prevBal,
-                                'opening_balance'  => 0,
-                                'closing_balance'  => $prevBal - $totalAmt, // Payment received → balance reduces
-                                'description'      => 'Receipt Voucher '.$rvid,
-                            ]);
-                        }
-
-                    } else {
-                        \Log::warning('V2 Lines Empty. Total Amt: '.$totalAmt);
-                    }
+            // ✅ Also update CustomerLedger / VendorLedger for legacy compatibility
+            if ($vType == 'customer' || $vType == 'walkin') {
+                $latestLedger = CustomerLedger::where('customer_id', $request->vendor_id)->latest()->first();
+                $prevBal = $latestLedger ? $latestLedger->closing_balance : (
+                    \App\Models\Customer::find($request->vendor_id)->opening_balance ?? 0
+                );
+                CustomerLedger::create([
+                    'customer_id'      => $request->vendor_id,
+                    'admin_or_user_id' => auth()->id() ?? 1,
+                    'previous_balance' => $prevBal,
+                    'opening_balance'  => 0,
+                    'closing_balance'  => $balanceService->getCustomerBalance((int) $request->vendor_id),
+                    'description'      => 'Receipt Voucher '.$rvid,
+                ]);
+            } elseif ($vType == 'vendor') {
+                $vendorBal = $balanceService->getVendorBalance((int) $request->vendor_id);
+                $vl = VendorLedger::where('vendor_id', $request->vendor_id)->orderByDesc('id')->first();
+                if ($vl) {
+                    $vl->previous_balance = $vl->closing_balance;
+                    $vl->closing_balance = $vendorBal;
+                    $vl->save();
                 } else {
-                    \Log::warning("Credit Account ID missing for type: $vType");
+                    VendorLedger::create([
+                        'vendor_id' => $request->vendor_id,
+                        'admin_or_user_id' => auth()->id() ?? 1,
+                        'opening_balance' => 0,
+                        'previous_balance' => 0,
+                        'closing_balance' => $vendorBal,
+                    ]);
                 }
-            } catch (\Exception $e) {
-                \Log::error('V2 Sync Error: '.$e->getMessage());
-                // Silently fail or return error message if preferred, but usually we log.
             }
 
             DB::commit();
@@ -656,10 +673,92 @@ class VoucherController extends Controller
     {
         DB::beginTransaction();
         try {
+            $receiptDate = $request->receipt_date ?: ($request->payment_date ?: ($request->entry_date ?: date('Y-m-d')));
+            $entryDate = $request->entry_date ?: $receiptDate;
+
+            if (empty($request->header_account_id)) {
+                throw new \Exception('Please select a "Pay From (Cash/Bank Account)" before saving payment.');
+            }
+
+            $sourceAccount = Account::find($request->header_account_id);
+            if (! $sourceAccount) {
+                throw new \Exception('Selected Pay From account was not found.');
+            }
+
+            if (! is_array($request->vendor_id) || ! is_array($request->amount)) {
+                throw new \Exception('Please select a Party (Vendor/Customer) and enter a valid payment amount.');
+            }
+
+            $balanceService = app(\App\Services\BalanceService::class);
+            $v2Lines = [];
+            $computedTotal = 0;
+            $validPartyRows = [];
+
+            foreach ($request->vendor_id as $idx => $partyId) {
+                $type = strtolower(trim((string) ($request->vendor_type[$idx] ?? '')));
+                $amt = (float) ($request->amount[$idx] ?? 0);
+
+                if ($amt <= 0) {
+                    continue;
+                }
+                if (empty($partyId) || empty($type)) {
+                    throw new \Exception('Each payment row with an amount must have both Party Type and Party selected.');
+                }
+
+                $controlAccountId = null;
+                $linePartyType = null;
+                $linePartyId = null;
+
+                if ($type === 'vendor') {
+                    $controlAccountId = $balanceService->getAccountsPayableId();
+                    $linePartyType = \App\Models\Vendor::class;
+                    $linePartyId = (int) $partyId;
+                } elseif ($type === 'customer' || $type === 'walkin') {
+                    $controlAccountId = $balanceService->getAccountsReceivableId();
+                    $linePartyType = \App\Models\Customer::class;
+                    $linePartyId = (int) $partyId;
+                } else {
+                    $controlAccountId = (int) $partyId;
+                }
+
+                if (! $controlAccountId) {
+                    throw new \Exception('Target ledger account could not be resolved for row ' . ($idx + 1) . '.');
+                }
+
+                $computedTotal += $amt;
+                $validPartyRows[] = [
+                    'type' => $type,
+                    'id' => (int) $partyId,
+                    'amount' => $amt,
+                ];
+
+                $v2Lines[] = [
+                    'account_id' => $controlAccountId,
+                    'debit' => $amt,
+                    'credit' => 0,
+                    'narration' => $request->narration_text[$idx] ?? ('Payment to ' . $type),
+                    'party_type' => $linePartyType,
+                    'party_id' => $linePartyId,
+                ];
+            }
+
+            if ($computedTotal <= 0 || empty($v2Lines)) {
+                throw new \Exception('Please enter a valid payment amount greater than 0 and select a party.');
+            }
+
+            // 2. CREDIT SIDE (Cash/Bank) - Header Source
+            $v2Lines[] = [
+                'account_id' => $sourceAccount->id,
+                'debit' => 0,
+                'credit' => $computedTotal,
+                'narration' => $request->remarks ?: 'Payment from Cash/Bank',
+                'party_type' => null,
+                'party_id' => null,
+            ];
+
             $pvid = PaymentVoucher::generateInvoiceNo();
             $narrationIds = [];
 
-            // Narration handling (assuming multiple narrations from table)
             if ($request->narration_id) {
                 foreach ($request->narration_id as $index => $narrId) {
                     $manualText = $request->narration_text[$index] ?? null;
@@ -675,21 +774,13 @@ class VoucherController extends Controller
                 }
             }
 
-            // In this new design:
-            // Header = Source (Account) -> row_account_id (Single)
-            // Table = Destination (Party) -> vendor_type[], vendor_id[] (Multiple)
-
             $voucherData = [
                 'pvid' => $pvid,
-                'receipt_date' => $request->receipt_date,
-                'entry_date' => $request->entry_date,
-
-                // Store Header Source as single values
-                'row_account_head' => $request->header_account_head,
-                'row_account_id' => $request->header_account_id,
+                'receipt_date' => $receiptDate,
+                'entry_date' => $entryDate,
+                'row_account_head' => $request->header_account_head ?: $sourceAccount->head_id,
+                'row_account_id' => $sourceAccount->id,
                 'remarks' => $request->remarks,
-
-                // Store Table Destinations as JSON
                 'type' => json_encode($request->vendor_type),
                 'party_id' => json_encode($request->vendor_id),
                 'narration_id' => json_encode($narrationIds),
@@ -697,146 +788,80 @@ class VoucherController extends Controller
                 'discount_value' => json_encode($request->discount_value),
                 'rate' => json_encode($request->rate),
                 'amount' => json_encode($request->amount),
-                'total_amount' => $request->total_amount,
+                'total_amount' => $computedTotal,
             ];
 
             $payment = PaymentVoucher::create($voucherData);
 
-            $totalAmount = (float) $request->total_amount;
-
-            // ✅ V2 VOUCHER INTEGRATION (Primary Logic for printing and GL)
-            try {
-                \Log::info('V2 Payment Integration Start. Header Account: '.$request->header_account_id);
-
-                $balanceService = app(\App\Services\BalanceService::class);
-                $firstRow = null;
-                if ($request->vendor_id && count($request->vendor_id) > 0) {
-                    $firstRow = [
-                        'type' => $request->vendor_type[0] ?? null,
-                        'id'   => $request->vendor_id[0] ?? null,
-                    ];
-                }
-
-                $partyType = null;
-                if ($firstRow) {
-                    $fType = strtolower($firstRow['type']);
-                    if ($fType == 'customer' || $fType == 'walkin') {
-                        $partyType = \App\Models\Customer::class;
-                    } elseif ($fType == 'vendor') {
-                        $partyType = \App\Models\Vendor::class;
-                    } else {
-                        $partyType = \App\Models\Account::class;
-                    }
-                }
-
-                $v2Lines = [];
-                // 1. DEBIT SIDE (AP / AR / Accounts) - Table Destinations
-                if ($request->vendor_id && $request->amount) {
-                    foreach ($request->vendor_id as $idx => $partyId) {
-                        $type = $request->vendor_type[$idx] ?? null;
-                        $amt = (float) ($request->amount[$idx] ?? 0);
-                        if ($amt <= 0) {
-                            continue;
-                        }
-
-                        $controlAccountId = null;
-                        if ($type == 'vendor') {
-                            $controlAccountId = $balanceService->getAccountsPayableId();
-                        } elseif ($type == 'customer' || $type == 'walkin') {
-                            $controlAccountId = $balanceService->getAccountsReceivableId();
-                        } else {
-                            $controlAccountId = $partyId;
-                        }
-
-                        if ($controlAccountId) {
-                            $v2Lines[] = [
-                                'account_id' => $controlAccountId,
-                                'debit' => $amt,
-                                'credit' => 0,
-                                'narration' => $request->narration_text[$idx] ?? "Payment to " . $type,
-                            ];
-                        }
-                    }
-                }
-
-                // 2. CREDIT SIDE (Cash/Bank) - Header Source
-                if ($totalAmount > 0 && $request->header_account_id) {
-                    $v2Lines[] = [
-                        'account_id' => $request->header_account_id,
-                        'debit' => 0,
-                        'credit' => $totalAmount,
-                        'narration' => $request->remarks ?: "Payment from Cash/Bank",
-                    ];
-                }
-
-                if (! empty($v2Lines)) {
-                    app(\App\Services\VoucherService::class)->createVoucher([
-                        'voucher_type' => 'payment',
-                        'date' => $request->receipt_date,
-                        'status' => 'posted',
-                        'party_type' => $partyType,
-                        'party_id' => $firstRow ? $firstRow['id'] : null,
-                        'remarks' => $request->remarks." (Ref: $pvid)",
-                    ], $v2Lines, auth()->id());
-
-                    \Log::info('V2 Payment Voucher Created Successfully.');
-                }
-            } catch (\Exception $e) {
-                \Log::error('V2 Payment Sync Error: '.$e->getMessage());
+            // ✅ V2 VOUCHER INTEGRATION (Transactional — throws and rolls back on any error)
+            $firstRow = $validPartyRows[0];
+            if ($firstRow['type'] === 'customer' || $firstRow['type'] === 'walkin') {
+                $headerPartyType = \App\Models\Customer::class;
+            } elseif ($firstRow['type'] === 'vendor') {
+                $headerPartyType = \App\Models\Vendor::class;
+            } else {
+                $headerPartyType = \App\Models\Account::class;
             }
 
+            $v2Master = app(\App\Services\VoucherService::class)->createVoucher([
+                'voucher_type' => 'payment',
+                'date' => $receiptDate,
+                'status' => 'posted',
+                'party_type' => $headerPartyType,
+                'party_id' => $firstRow['id'],
+                'remarks' => trim(($request->remarks ?? '') . " (Ref: $pvid)"),
+            ], $v2Lines, auth()->id() ?? 1);
+
             /**
-             * STEP 2: Legacy Table Destinations (Parties) - Update polymorphic ledger balances (Closing balances)
+             * STEP 2: Sync VendorLedger / CustomerLedger from exact Journal Balances
+             * (Account balances are already updated atomically by JournalEntryService inside createVoucher)
              */
-            if ($request->vendor_id && $request->amount) {
-                foreach ($request->vendor_id as $index => $partyId) {
-                    $type = $request->vendor_type[$index] ?? null;
-                    $rowAmount = isset($request->amount[$index]) ? (float) $request->amount[$index] : 0;
-
-                    if ($rowAmount <= 0) {
-                        continue;
-                    }
-
-                    if ($type === 'vendor') {
-                        $ledger = VendorLedger::where('vendor_id', $partyId)->latest()->first();
-                        $bal = $ledger ? $ledger->closing_balance : 0;
+            foreach ($validPartyRows as $row) {
+                if ($row['type'] === 'vendor') {
+                    $exactBal = $balanceService->getVendorBalance($row['id']);
+                    $ledger = VendorLedger::where('vendor_id', $row['id'])->orderByDesc('id')->first();
+                    if ($ledger) {
+                        $ledger->previous_balance = $ledger->closing_balance;
+                        $ledger->closing_balance = $exactBal;
+                        $ledger->save();
+                    } else {
                         VendorLedger::create([
-                            'vendor_id'         => $partyId,
-                            'admin_or_user_id'  => auth()->id(),
-                            'opening_balance'   => 0,
-                            'previous_balance'  => $bal,
-                            'closing_balance'   => $bal - $rowAmount, // ✅ MINUS: payment reduces vendor balance
-                        ]);
-
-                    } elseif ($type === 'customer' || $type === 'walkin') {
-                        $ledger = CustomerLedger::where('customer_id', $partyId)->latest()->first();
-                        $bal = $ledger ? $ledger->closing_balance : 0;
-                        CustomerLedger::create([
-                            'customer_id'      => $partyId,
-                            'admin_or_user_id' => auth()->id(),
-                            'previous_balance' => $bal,
+                            'vendor_id'        => $row['id'],
+                            'admin_or_user_id' => auth()->id() ?? 1,
                             'opening_balance'  => 0,
-                            'closing_balance'  => $bal + $rowAmount, // ✅ PLUS: paying customer increases customer balance
+                            'previous_balance' => 0,
+                            'closing_balance'  => $exactBal,
                         ]);
-                    } elseif ($type) {
-                        // Account ID in table
-                        $acc = Account::find($partyId);
-                        if ($acc) {
-                            $acc->current_balance = $acc->current_balance + $rowAmount;
-                            $acc->save();
-                        }
+                    }
+                } elseif ($row['type'] === 'customer' || $row['type'] === 'walkin') {
+                    $exactBal = $balanceService->getCustomerBalance($row['id']);
+                    $ledger = CustomerLedger::where('customer_id', $row['id'])->orderByDesc('id')->first();
+                    if ($ledger) {
+                        $ledger->previous_balance = $ledger->closing_balance;
+                        $ledger->closing_balance = $exactBal;
+                        $ledger->save();
+                    } else {
+                        CustomerLedger::create([
+                            'customer_id'      => $row['id'],
+                            'admin_or_user_id' => auth()->id() ?? 1,
+                            'previous_balance' => 0,
+                            'opening_balance'  => 0,
+                            'closing_balance'  => $exactBal,
+                        ]);
                     }
                 }
             }
 
             DB::commit();
 
+            $targetPrintId = $v2Master ? $v2Master->id : $payment->id;
+
             if ($request->ajax() || $request->wantsJson()) {
                 return response()->json([
                     'success' => true,
                     'message' => 'Payment Voucher saved successfully!',
-                    'voucher_id' => $payment->id,
-                    'print_url' => route('Paymentprint', $payment->id),
+                    'voucher_id' => $targetPrintId,
+                    'print_url' => route('Paymentprint', $targetPrintId),
                     'all_vouchers_url' => route('all_Payment_vochers'),
                 ]);
             }
@@ -844,6 +869,7 @@ class VoucherController extends Controller
             return redirect()->route('all_Payment_vochers')->with('success', 'Payment Voucher saved successfully!');
         } catch (\Exception $e) {
             DB::rollBack();
+            \Log::error('Payment Voucher Save Error: ' . $e->getMessage());
 
             if ($request->ajax() || $request->wantsJson()) {
                 return response()->json([
@@ -852,7 +878,7 @@ class VoucherController extends Controller
                 ], 422);
             }
 
-            return back()->with('error', $e->getMessage());
+            return back()->withInput()->with('error', $e->getMessage());
         }
     }
 

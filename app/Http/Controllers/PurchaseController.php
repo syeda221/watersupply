@@ -487,41 +487,31 @@ class PurchaseController extends Controller
             }
         }
 
-        // 2. Vendor Ledger
-        $netAmount = $purchase->net_amount;
-        $prevClosing = \App\Models\VendorLedger::where('vendor_id', $purchase->vendor_id)
-            ->value('closing_balance') ?? 0;
-
-        \App\Models\VendorLedger::updateOrCreate(
-            ['vendor_id' => $purchase->vendor_id],
-            [
-                'vendor_id' => $purchase->vendor_id,
-                'admin_or_user_id' => auth()->id() ?? 1,
-                'previous_balance' => $prevClosing,
-                'opening_balance' => $prevClosing,
-                'closing_balance' => $prevClosing + $netAmount,
-            ]
-        );
-
-        // 3. Accounting
+        // 2. Accounting & Vendor Ledger
         try {
             $transactionService = app(\App\Services\TransactionService::class);
 
             // A. Create Purchase Voucher
             $transactionService->createPurchaseVoucher($purchase);
 
-            // B. Record Payment (This part is tricky if payments were passed solely in Request)
-            // If payments were saved in a temp table or if we re-collect them, good.
-            // BUT: distinct feature request "Confirm Purchase" usually implies later approval.
-            // If payments were part of the initial 'store' request, they are lost if we didn't save them.
-            // The user said "confirm purchase... don't create vouchers... just save...".
-            // So if 'Draft', we did NOT run accounting. The payment inputs were ignored?
-            // If we want to support payments on Confirm, we would need to store them or ask again.
-            // For now, we will Assume no immediate payments on 'Draft -> Confirm' via separate button,
-            // UNLESS we are in the immediate 'store' flow where Request data is available.
-
-            // To handle both cases (immediate approve vs later approve), we can pass optional payment data.
-            // But strict signature: approvePurchase(Purchase $purchase, array $paymentData = [])
+            // B. Sync Vendor Ledger closing balance directly from exact GL BalanceService
+            if ($purchase->vendor_id) {
+                $exactBal = app(\App\Services\BalanceService::class)->getVendorBalance($purchase->vendor_id);
+                $vLedger = \App\Models\VendorLedger::where('vendor_id', $purchase->vendor_id)->orderByDesc('id')->first();
+                if ($vLedger) {
+                    $vLedger->previous_balance = $vLedger->closing_balance;
+                    $vLedger->closing_balance = $exactBal;
+                    $vLedger->save();
+                } else {
+                    \App\Models\VendorLedger::create([
+                        'vendor_id' => $purchase->vendor_id,
+                        'admin_or_user_id' => auth()->id() ?? 1,
+                        'previous_balance' => 0,
+                        'opening_balance' => 0,
+                        'closing_balance' => $exactBal,
+                    ]);
+                }
+            }
 
         } catch (\Exception $e) {
             \Log::error('Purchase Accounting Error: '.$e->getMessage());
@@ -1752,8 +1742,32 @@ class PurchaseController extends Controller
                 }
             }
 
+            // Reverse Accounting Vouchers (Purchase Voucher & Auto-Payment) and restore balances
+            $journalService = app(\App\Services\JournalEntryService::class);
+            $linkedVouchers = \App\Models\VoucherMaster::where(function ($q) use ($purchase) {
+                $q->where('remarks', "Purchase Voucher #{$purchase->invoice_no}")
+                  ->orWhere('remarks', "Auto-Payment for Purchase #{$purchase->invoice_no}");
+            })->get();
+
+            foreach ($linkedVouchers as $vm) {
+                $journalService->reverseEntriesForSource($vm);
+                $vm->details()->delete();
+                $vm->delete();
+            }
+
+            $vendorId = $purchase->vendor_id;
             $purchase->items()->delete();
             $purchase->delete();
+
+            // Sync VendorLedger after purchase deletion
+            if ($vendorId) {
+                $exactBal = app(\App\Services\BalanceService::class)->getVendorBalance($vendorId);
+                $vLedger = \App\Models\VendorLedger::where('vendor_id', $vendorId)->orderByDesc('id')->first();
+                if ($vLedger) {
+                    $vLedger->closing_balance = $exactBal;
+                    $vLedger->save();
+                }
+            }
         });
 
         return redirect()->back()->with('success', 'Purchase deleted successfully.');
