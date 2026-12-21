@@ -577,6 +577,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/drawer-transaction/store', [\App\Http\Controllers\CheckbookController::class, 'storeDrawerTransaction'])->name('drawer-transaction.store');
     Route::post('/drawer-transaction/{id}/return', [\App\Http\Controllers\CheckbookController::class, 'returnDrawerTransaction'])->name('drawer-transaction.return');
 
+    Route::get('/admin/reconcile-preview', [\App\Http\Controllers\ReconcilePreviewController::class, 'index'])->name('reconcile.preview');
+    Route::post('/admin/reconcile-preview/apply', [\App\Http\Controllers\ReconcilePreviewController::class, 'apply'])->name('reconcile.preview.apply');
+
 });
 // Temporary debug route to inspect authenticated user's roles & permissions (remove after use)
 Route::get('/debug-perms', function () {
