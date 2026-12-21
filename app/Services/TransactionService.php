@@ -95,6 +95,8 @@ class TransactionService
                     'debit' => 0,
                     'credit' => $changeAmount,
                     'narration' => "Change returned to customer for Invoice #{$sale->invoice_no}",
+                    'party_type' => null,
+                    'party_id' => null,
                 ];
             }
 

@@ -106,6 +106,10 @@ class VoucherService
      */
     private function postToJournal(VoucherMaster $voucher, array $rawLines = [])
     {
+        $balanceService = app(\App\Services\BalanceService::class);
+        $arId = (int) $balanceService->getAccountsReceivableId();
+        $apId = (int) $balanceService->getAccountsPayableId();
+
         foreach ($voucher->details as $idx => $detail) {
             $rawLine = $rawLines[$idx] ?? null;
 
@@ -133,28 +137,25 @@ class VoucherService
             
             $includeParty = true;
 
-            // Logic to prevent linking Customer/Vendor to the Cash side of the transaction
-            // Receipt: Dr Cash (No Party), Cr Receivable (Party)
+            // Logic to prevent linking Customer/Vendor to Cash/Bank, Change Returned, or non-control accounts
+            // Receipt: Dr Cash/Bank (No Party), Cr Change Returned Cash/Bank (No Party), Cr Receivable/Payable (Party)
             if ($voucher->voucher_type === VoucherMaster::TYPE_RECEIPT && $detail->debit > 0) {
                 $includeParty = false;
             }
             
-            // Payment: Dr Payable (Party), Cr Cash (No Party)
+            // Payment: Dr Payable/Receivable (Party), Cr Cash/Bank (No Party)
             if ($voucher->voucher_type === VoucherMaster::TYPE_PAYMENT && $detail->credit > 0) {
                 $includeParty = false;
             }
 
-            // Journal / Returns: Only link party to their Control Account
-            if ($voucher->voucher_type === VoucherMaster::TYPE_JOURNAL && $voucher->party_type) {
-                $balanceService = app(\App\Services\BalanceService::class);
-                $arId = $balanceService->getAccountsReceivableId();
-                $apId = $balanceService->getAccountsPayableId();
-
-                if ($voucher->party_type === \App\Models\Customer::class && $detail->account_id !== $arId) {
+            // Enforce Control Account rule across ALL voucher types (Receipt, Payment, Journal):
+            // Customers only attach to Accounts Receivable; Vendors only attach to Accounts Payable.
+            if ($voucher->party_type) {
+                if ($voucher->party_type === \App\Models\Customer::class && (int) $detail->account_id !== $arId) {
                     $includeParty = false;
                 }
                 
-                if ($voucher->party_type === \App\Models\Vendor::class && $detail->account_id !== $apId) {
+                if ($voucher->party_type === \App\Models\Vendor::class && (int) $detail->account_id !== $apId) {
                     $includeParty = false;
                 }
             }
